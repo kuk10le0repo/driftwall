@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tides</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(180deg, #1b1035 0%, #5b2a5e 38%, #e0745a 62%, #f6b26b 72%, #1a2240 72.2%, #0c1228 100%); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+  // A dusk sky over layered, slowly rolling waves.
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  let w, h;
+
+  const layers = [
+    { y: 0.74, amp: 6,  len: 0.9, speed: 0.00012, color: 'rgba(60, 60, 120, 0.55)' },
+    { y: 0.78, amp: 9,  len: 0.7, speed: 0.00016, color: 'rgba(40, 46, 100, 0.65)' },
+    { y: 0.83, amp: 13, len: 0.55, speed: 0.00021, color: 'rgba(28, 34, 80, 0.8)' },
+    { y: 0.89, amp: 18, len: 0.45, speed: 0.00027, color: 'rgba(18, 24, 58, 0.9)' },
+    { y: 0.95, amp: 22, len: 0.38, speed: 0.00033, color: 'rgba(10, 14, 36, 1)' },
+  ];
+
+  function resize() {
+    w = innerWidth; h = innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  function sun(t) {
+    const x = w * 0.62, y = h * 0.722, r = Math.min(w, h) * 0.09;
+    const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 3.2);
+    g.addColorStop(0, 'rgba(255, 220, 160, 0.95)');
+    g.addColorStop(0.3, 'rgba(255, 170, 110, 0.35)');
+    g.addColorStop(1, 'rgba(255, 140, 90, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h * 0.73);
+    ctx.fillStyle = 'rgba(255, 236, 200, 0.95)';
+    ctx.beginPath(); ctx.arc(x, y, r, Math.PI, 0); ctx.fill();
+    // shimmering reflection
+    for (let i = 0; i < 14; i++) {
+      const yy = h * 0.735 + i * h * 0.014;
+      const span = r * (1.4 - i * 0.06) * (0.8 + 0.2 * Math.sin(t * 0.002 + i));
+      ctx.fillStyle = `rgba(255, 210, 160, ${0.35 - i * 0.022})`;
+      ctx.fillRect(x - span / 2 + Math.sin(t * 0.0013 + i * 1.7) * 8, yy, span, 2);
+    }
+  }
+
+  function frame(t) {
+    ctx.clearRect(0, 0, w, h);
+    sun(t);
+    for (const L of layers) {
+      ctx.fillStyle = L.color;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      const base = h * L.y, k = (Math.PI * 2) / (w * L.len);
+      for (let x = 0; x <= w + 10; x += 10) {
+        const y = base
+          + Math.sin(x * k + t * L.speed * 6) * L.amp
+          + Math.sin(x * k * 2.3 - t * L.speed * 4) * L.amp * 0.35;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

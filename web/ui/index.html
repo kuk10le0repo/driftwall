@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Driftwall</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="name">Driftwall</span>
+    </div>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Starting</span></div>
+    <div class="actions">
+      <button class="btn ghost" id="pauseBtn">Pause</button>
+      <button class="btn ghost" id="scheduleBtn">Schedule</button>
+      <div class="menu-wrap">
+        <button class="btn primary" id="addBtn" aria-haspopup="menu">Add wallpaper <span class="caret">▾</span></button>
+        <div class="menu" id="addMenu" role="menu" hidden>
+          <button role="menuitem" id="addFileItem"><b>Video, GIF, image or HTML</b><small>Pick files from your PC</small></button>
+          <button role="menuitem" id="addLayeredItem"><b>Layered wallpaper</b><small>Stack layers with mouse parallax</small></button>
+          <button role="menuitem" id="addUrlItem"><b>Web page</b><small>Any website address</small></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main class="main">
+      <section class="targets" id="targetsBar">
+        <div class="targets-label">Apply to</div>
+        <div class="segmented" id="targets"></div>
+        <button class="btn link" id="clearBtn">Turn off on this display</button>
+      </section>
+
+      <section class="grid" id="grid"></section>
+
+      <section class="empty" id="empty" hidden>
+        <div class="empty-art"></div>
+        <h2>Your library is empty</h2>
+        <p>Add a video, GIF, image or HTML page, or drop files anywhere in this window.</p>
+        <button class="btn primary" id="emptyAddBtn">Add wallpaper</button>
+      </section>
+    </main>
+
+    <aside class="panel">
+      <h3>Performance</h3>
+      <label class="toggle"><input type="checkbox" data-setting="pauseOnFullscreen"><span class="track"></span>
+        <span class="text">Pause when an app is fullscreen<small>Games, videos and presentations</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="pauseOnMaximized"><span class="track"></span>
+        <span class="text">Pause behind maximized windows<small>Saves the most power</small></span></label>
+      <label class="toggle"><input type="checkbox" data-setting="pauseOnBattery"><span class="track"></span>
+        <span class="text">Pause on battery</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="pauseOnLock"><span class="track"></span>
+        <span class="text">Pause when the PC is locked</span></label>
+
+      <h3>Audio</h3>
+      <label class="toggle"><input type="checkbox" data-setting="muted"><span class="track"></span>
+        <span class="text">Mute wallpaper sound</span></label>
+      <div class="slider-row">
+        <span>Volume</span>
+        <input type="range" min="0" max="100" step="1" id="volume">
+        <output id="volumeOut">50</output>
+      </div>
+
+      <h3>Picture</h3>
+      <div class="field">
+        <span>Video and image sizing</span>
+        <div class="segmented small" id="fit">
+          <button data-fit="cover">Fill</button>
+          <button data-fit="contain">Fit</button>
+          <button data-fit="fill">Stretch</button>
+        </div>
+      </div>
+      <div class="slider-row stacked">
+        <span>Crossfade when the wallpaper changes</span>
+        <div class="slider-line">
+          <input type="range" min="0" max="10" step="0.5" id="transition">
+          <output id="transitionOut">2.5 s</output>
+        </div>
+      </div>
+
+      <h3>System</h3>
+      <label class="toggle"><input type="checkbox" data-setting="startWithWindows"><span class="track"></span>
+        <span class="text">Start with Windows<small>Starts quietly in the tray</small></span></label>
+      <button class="btn link" id="openFolderBtn">Open data folder</button>
+
+      <p class="hint">Closing this window keeps wallpapers running. Use the tray icon to reopen it or exit.</p>
+    </aside>
+  </div>
+
+  <div class="drop" id="drop" hidden>
+    <div class="drop-inner" id="dropText">Drop videos, GIFs, images or HTML files</div>
+  </div>
+
+  <!-- Layer editor -->
+  <section class="editor" id="editor" hidden>
+    <header class="editor-bar">
+      <button class="btn ghost" id="editorBack">‹ Library</button>
+      <input class="title-input" id="editorTitle" spellcheck="false" aria-label="Wallpaper name">
+      <span class="dirty" id="editorDirty" hidden>Unsaved changes</span>
+      <div class="actions">
+        <button class="btn ghost" id="editorAdd">Add layers</button>
+        <button class="btn ghost" id="editorSave">Save</button>
+        <button class="btn primary" id="editorApply">Save and set as wallpaper</button>
+      </div>
+    </header>
+    <div class="editor-body">
+      <div class="stage-wrap">
+        <div class="stage" id="stageBox">
+          <iframe id="preview" title="Preview"></iframe>
+        </div>
+        <p class="stage-hint">Move your mouse over the preview to try the parallax.</p>
+      </div>
+      <aside class="layers-panel">
+        <div class="slider-row stacked">
+          <span>Parallax strength<small>How far layers move with the mouse</small></span>
+          <div class="slider-line"><input type="range" min="0" max="1" step="0.05" id="parallax"><output id="parallaxOut"></output></div>
+        </div>
+        <h3>Layers <small>top to bottom</small></h3>
+        <div class="layer-list" id="layerList"></div>
+        <div class="layer-empty" id="layerEmpty">No layers yet. Add images, GIFs, videos or HTML pages, or drop them here. Transparent PNGs and WebM videos with transparency work best for the upper layers.</div>
+        <div class="props" id="props" hidden></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Schedule -->
+  <dialog id="scheduleDialog" class="wide">
+    <form method="dialog" id="scheduleForm">
+      <h3>Schedule</h3>
+      <p class="muted" id="scheduleTarget"></p>
+      <label class="toggle"><input type="checkbox" id="scheduleEnabled"><span class="track"></span>
+        <span class="text">Change the wallpaper by time of day<small>Each wallpaper starts at its time and plays until the next one</small></span></label>
+      <div class="timeline" id="timeline"></div>
+      <div class="slots" id="slots"></div>
+      <div class="slot-actions">
+        <button type="button" class="btn ghost" id="addSlot">Add a time</button>
+        <button type="button" class="btn link" id="presetSlots">Use morning, day, evening and night</button>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary" value="ok" id="scheduleSave">Save schedule</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog">
+    <form method="dialog" id="dialogForm">
+      <h3 id="dialogTitle">Add a web page</h3>
+      <p id="dialogText">Any website or online wallpaper page. It runs behind your icons like any other wallpaper.</p>
+      <input id="dialogInput" autocomplete="off" spellcheck="false">
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary" value="ok" id="dialogOk">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

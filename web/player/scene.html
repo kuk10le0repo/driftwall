@@ -1,0 +1,161 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Driftwall layered wallpaper</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  [hidden] { display: none !important; }
+  #stage { position: fixed; inset: 0; overflow: hidden; isolation: isolate; }
+  .layer { position: absolute; inset: 0; will-change: transform; transform-origin: 50% 50%; }
+  .inner { position: absolute; inset: 0; transform-origin: 50% 50%; }
+  .inner img, .inner video { width: 100%; height: 100%; display: block; }
+  .inner iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; pointer-events: none; }
+  .empty {
+    position: fixed; inset: 0; display: grid; place-items: center; color: #8e8ea4; text-align: center;
+    font: 15px/1.5 "Segoe UI", system-ui, sans-serif; padding: 20px;
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="empty" id="empty" hidden>Add a layer to start building your wallpaper</div>
+<script>
+  // Renders a stack of layers (bottom first). Each layer can follow the mouse by its depth
+  // (parallax) and drift gently on its own. The app sends the mouse position as
+  // { type: 'pointer', x, y } in -1..1; in the editor preview the page tracks the mouse itself.
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  const preview = params.has('preview');
+  let base = params.get('base') || '';
+
+  const stage = document.getElementById('stage');
+  const empty = document.getElementById('empty');
+  const nodes = new Map(); // layer id -> { wrap, inner, media, key, seed, layer }
+  let scene = { parallax: 0.5, layers: [] };
+  let volume = 1;
+  let running = true;
+  const target = { x: 0, y: 0 };
+  const pos = { x: 0, y: 0 };
+
+  const fileUrl = (file) => base + String(file).split('/').map(encodeURIComponent).join('/');
+
+  function makeMedia(layer) {
+    let m;
+    if (layer.kind === 'video') {
+      m = document.createElement('video');
+      m.autoplay = true; m.loop = true; m.playsInline = true; m.disablePictureInPicture = true;
+      m.volume = volume;
+      m.src = fileUrl(layer.file);
+      m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+    } else if (layer.kind === 'web') {
+      m = document.createElement('iframe');
+      m.setAttribute('scrolling', 'no');
+      m.setAttribute('tabindex', '-1');
+      m.src = fileUrl(layer.file);
+    } else {
+      m = document.createElement('img');
+      m.decoding = 'async';
+      m.src = fileUrl(layer.file);
+    }
+    return m;
+  }
+
+  function apply(next) {
+    scene = next && Array.isArray(next.layers) ? next : { parallax: 0.5, layers: [] };
+    const seen = new Set();
+    scene.layers.forEach((layer, i) => {
+      seen.add(layer.id);
+      const key = layer.kind + '|' + layer.file;
+      let n = nodes.get(layer.id);
+      if (n && n.key !== key) { n.wrap.remove(); nodes.delete(layer.id); n = null; }
+      if (!n) {
+        const wrap = document.createElement('div');
+        wrap.className = 'layer';
+        const inner = document.createElement('div');
+        inner.className = 'inner';
+        const media = makeMedia(layer);
+        inner.append(media);
+        wrap.append(inner);
+        stage.append(wrap);
+        n = { wrap, inner, media, key, seed: Math.random() * 1000 };
+        nodes.set(layer.id, n);
+      }
+      n.layer = layer;
+      // Order by z-index rather than moving nodes, so iframes and videos never reload.
+      n.wrap.style.zIndex = String(i + 1);
+      n.wrap.style.display = layer.visible === false ? 'none' : '';
+      n.wrap.style.opacity = String(layer.opacity ?? 1);
+      n.wrap.style.mixBlendMode = layer.blend || 'normal';
+      if (n.media.tagName !== 'IFRAME') n.media.style.objectFit = layer.fit === 'contain' ? 'contain' : 'cover';
+    });
+    for (const [id, n] of nodes) if (!seen.has(id)) { n.wrap.remove(); nodes.delete(id); }
+    empty.hidden = !(preview && scene.layers.length === 0);
+  }
+
+  function frame(t) {
+    if (!running) return;
+    pos.x += (target.x - pos.x) * 0.06;
+    pos.y += (target.y - pos.y) * 0.06;
+    const strength = Math.max(0, Math.min(1, scene.parallax ?? 0.5));
+    const W = innerWidth, H = innerHeight;
+
+    for (const n of nodes.values()) {
+      const L = n.layer;
+      if (!L || L.visible === false) continue;
+      const depth = L.depth || 0, drift = L.drift || 0;
+      const reach = 0.04 * strength * depth; // furthest a layer travels, as a share of the screen
+      let dx = -pos.x * reach * W;
+      let dy = -pos.y * reach * H;
+      dx += Math.sin(t * 0.00023 + n.seed) * drift * 0.015 * W;
+      dy += Math.cos(t * 0.00019 + n.seed * 1.3) * drift * 0.012 * H;
+      const breathe = 1 + Math.sin(t * 0.00013 + n.seed) * drift * 0.01;
+      // Scale up just enough that moving layers never show their edges.
+      const overscan = 1 + 2 * reach + drift * 0.04;
+      n.wrap.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${(overscan * breathe).toFixed(4)})`;
+      n.inner.style.transform = `translate(${L.x || 0}%, ${L.y || 0}%) scale(${L.scale || 1})`;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  const videos = () => [...nodes.values()].map((n) => n.media).filter((m) => m.tagName === 'VIDEO');
+
+  window.__driftwall = {
+    pause() { running = false; videos().forEach((v) => v.pause()); },
+    resume() {
+      videos().forEach((v) => v.play().catch(() => {}));
+      if (!running) { running = true; requestAnimationFrame(frame); }
+    },
+    setVolume(v) { volume = Math.max(0, Math.min(1, v / 100)); videos().forEach((m) => { m.volume = volume; }); },
+    setFit() {},
+  };
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', (e) => {
+      const d = e.data;
+      if (d && d.type === 'pointer') { target.x = +d.x || 0; target.y = +d.y || 0; }
+    });
+  }
+
+  if (preview) {
+    addEventListener('mousemove', (e) => {
+      target.x = (e.clientX / innerWidth) * 2 - 1;
+      target.y = (e.clientY / innerHeight) * 2 - 1;
+    });
+    document.addEventListener('mouseleave', () => { target.x = 0; target.y = 0; });
+    addEventListener('message', (e) => {
+      if (e.source !== window.parent || !e.data || e.data.type !== 'scene') return;
+      if (typeof e.data.base === 'string') base = e.data.base;
+      apply(e.data.scene);
+    });
+  }
+
+  try {
+    const hash = location.hash.slice(1);
+    if (hash) apply(JSON.parse(decodeURIComponent(hash)));
+    else apply(null);
+  } catch { apply(null); }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "parallax": 0.65,
+  "layers": [
+    { "id": "sky", "name": "Sky", "kind": "image", "file": "layers/sky.jpg", "visible": true, "opacity": 1, "blend": "normal", "depth": 0.04, "drift": 0, "scale": 1, "x": 0, "y": 0, "fit": "cover" },
+    { "id": "stars", "name": "Stars", "kind": "web", "file": "layers/stars/index.html", "visible": true, "opacity": 1, "blend": "screen", "depth": 0.1, "drift": 0, "scale": 1, "x": 0, "y": 0, "fit": "cover" },
+    { "id": "far", "name": "Far peaks", "kind": "image", "file": "layers/far.png", "visible": true, "opacity": 1, "blend": "normal", "depth": 0.22, "drift": 0.1, "scale": 1, "x": 0, "y": 0, "fit": "cover" },
+    { "id": "mid", "name": "Middle peaks", "kind": "image", "file": "layers/mid.png", "visible": true, "opacity": 1, "blend": "normal", "depth": 0.42, "drift": 0.1, "scale": 1, "x": 0, "y": 0, "fit": "cover" },
+    { "id": "mist", "name": "Mist", "kind": "web", "file": "layers/mist/index.html", "visible": true, "opacity": 0.55, "blend": "screen", "depth": 0.55, "drift": 0.2, "scale": 1, "x": 0, "y": 0, "fit": "cover" },
+    { "id": "near", "name": "Near hills", "kind": "image", "file": "layers/near.png", "visible": true, "opacity": 1, "blend": "normal", "depth": 0.72, "drift": 0.05, "scale": 1, "x": 0, "y": 0, "fit": "cover" },
+    { "id": "front", "name": "Pines", "kind": "image", "file": "layers/front.png", "visible": true, "opacity": 1, "blend": "normal", "depth": 1, "drift": 0, "scale": 1, "x": 0, "y": 0, "fit": "cover" }
+  ]
+}
