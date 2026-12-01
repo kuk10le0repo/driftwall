@@ -2,14 +2,26 @@
 
 Animated desktop wallpapers for Windows 10 and 11. Set a video, GIF, image, HTML page or website as
 your wallpaper. It plays behind your desktop icons, on one display or all of them, and pauses itself
-when you don't need it.
+when you don't need it. Build layered scenes that move with your mouse, and schedule different
+wallpapers for morning, day, evening and night with smooth crossfades.
+
+![Peaks, the layered parallax sample](docs/peaks.png)
+
+| Library | Layer editor | Schedule |
+| --- | --- | --- |
+| ![Library](docs/library.png) | ![Layer editor](docs/layer-editor.png) | ![Schedule](docs/schedule.png) |
+
+> Screenshots of the library screens were taken from its browser preview mode (open
+> `web/ui/index.html` in a browser to try the UI without the app).
 
 ## Run it
 
-1. Open the `Driftwall` folder and double-click **Driftwall.exe**. Keep the `web` folder next to it.
+Download the latest `Driftwall-*-win-x64.zip` from **Releases** (or build it yourself, below).
+
+1. Unzip it, open the `Driftwall` folder and double-click **Driftwall.exe**. Keep the `web` folder next to it.
 2. Windows SmartScreen may warn that the app is unrecognised, because it isn't code-signed.
    Click **More info → Run anyway**.
-3. The library window opens and the **Aurora** sample starts playing behind your icons.
+3. The library window opens and the **Peaks** sample starts playing behind your icons.
 
 Closing the window keeps wallpapers running. Click the tray icon (near the clock) to reopen it,
 pause, mute or exit.
@@ -79,7 +91,7 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 - `src/AppController.cs` ties together the tray, settings, pause rules and the library window, whose
   UI is `web/ui` (HTML/CSS/JS talking to the app over `postMessage`).
 
-## Known limits (first version)
+## Known limits
 
 - Wallpapers can't be clicked (they sit behind the icons). Layered wallpapers follow the mouse
   position for parallax, but nothing receives clicks.
