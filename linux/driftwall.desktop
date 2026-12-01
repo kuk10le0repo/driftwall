@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Driftwall
+GenericName=Animated wallpapers
+Comment=Video, web and layered parallax wallpapers on your desktop
+Exec=driftwall
+Icon=driftwall
+Terminal=false
+Categories=Utility;GTK;
+Keywords=wallpaper;background;live;animated;parallax;
+StartupWMClass=driftwall

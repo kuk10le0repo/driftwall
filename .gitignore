@@ -3,3 +3,6 @@ obj/
 publish/
 *.user
 .vs/
+__pycache__/
+*.pyc
+linux/dist/

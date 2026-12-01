@@ -14,15 +14,29 @@ function send(cmd, data = {}) {
   else mockHost(cmd, data);
 }
 
-function sendWithFiles(cmd, data, files) {
+function sendWithFiles(cmd, data, files, uriList) {
   if (host && host.postMessageWithAdditionalObjects) host.postMessageWithAdditionalObjects({ cmd, ...data }, files);
+  else if (host && host.postPaths) {
+    // Linux: file drops come as file:// URIs (the host also records them on its side).
+    const paths = (uriList || '').split(/\r?\n/).map(s => s.trim())
+      .filter(s => s && !s.startsWith('#') && s.startsWith('file://'))
+      .map(s => decodeURIComponent(new URL(s).pathname));
+    host.postPaths({ cmd, ...data }, paths);
+  }
   else if (host) toast('Drag and drop needs a newer WebView2 runtime. Use the Add buttons instead.', true);
   else toast(`(preview) ${cmd}`);
 }
 
 function onMessage(msg) {
   switch (msg.type) {
-    case 'state': state = msg.state; render(); break;
+    case 'state':
+      state = msg.state;
+      if (state.platform === 'linux') {
+        document.documentElement.dataset.platform = 'linux';
+        $('startLabel').textContent = 'Start when I log in';
+      }
+      render();
+      break;
     case 'toast': toast(msg.message, msg.error); break;
     case 'openEditor': openEditor(msg); break;
     case 'layersAdded': layersAdded(msg); break;
@@ -620,8 +634,10 @@ addEventListener('drop', (e) => {
   $('drop').hidden = true;
   const files = e.dataTransfer?.files;
   if (!files || !files.length) return;
-  if (ed) sendWithFiles('addLayersDropped', { id: ed.id }, files);
-  else sendWithFiles('addDropped', {}, files);
+  let uris = '';
+  try { uris = e.dataTransfer.getData('text/uri-list'); } catch { /* not exposed */ }
+  if (ed) sendWithFiles('addLayersDropped', { id: ed.id }, files, uris);
+  else sendWithFiles('addDropped', {}, files, uris);
 });
 
 // ---------- preview mode (opened in a normal browser, without the app) ----------
