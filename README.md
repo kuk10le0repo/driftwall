@@ -37,7 +37,7 @@ Driftwall for Linux uses GTK 3 and WebKitGTK and runs the same library UI, playe
 the Windows app. Download from **Releases**:
 
 - **Debian, Ubuntu, Mint, Pop!_OS:** `driftwall_*_all.deb`, then
-  `sudo apt install ./driftwall_0.2.0_all.deb` (apt pulls in the dependencies).
+  `sudo apt install ./driftwall_0.2.1_all.deb` (apt pulls in the dependencies).
 - **Any distro:** `driftwall-*-linux.tar.gz`. Unpack it and run `./install.sh`, which installs to
   `~/.local` without root and tells you which packages to install if any are missing:
   - Fedora: `sudo dnf install python3-gobject python3-cairo gtk3 webkit2gtk4.1 gstreamer1-plugins-good libappindicator-gtk3 libwnck3 gtk-layer-shell`
@@ -151,3 +151,9 @@ On Linux (`linux/driftwall`):
   position for parallax, but nothing receives clicks.
 - No wallpaper workshop or sharing; it plays your own files and pages.
 - Not code-signed, so SmartScreen warns on first run.
+- Layered wallpapers composite every layer at full screen size, which is heavy without a working
+  GPU (old or blocklisted graphics drivers, virtual machines, Remote Desktop). Driftwall notices a
+  slow PC and switches layered wallpapers to a lighter mode: 15 fps, no idle motion, and HTML layers
+  that listen for `{type: 'driftwall:lite'}` slow down too. Each layered wallpaper writes a line to
+  `driftwall.log` with the graphics renderer it got and its frame times, which helps when reporting
+  a slow or frozen wallpaper.

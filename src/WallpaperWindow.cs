@@ -64,6 +64,11 @@ internal sealed class WallpaperWindow : Form
     public Rectangle ScreenBounds { get; private set; }
     public string? ItemId { get; private set; }
     public bool IsLayered { get; private set; }
+
+    /// <summary>Raised when the wallpapers' browser process died; the controller recreates the windows.</summary>
+    public event Action? BrowserExited;
+
+    readonly Queue<DateTime> _recoveries = new();
     public bool IsPaused => _isPaused || _wantPaused;
 
     public WallpaperWindow(Screen screen, CoreWebView2Environment env)
@@ -131,9 +136,42 @@ internal sealed class WallpaperWindow : Form
             string? text = null;
             try { text = e.TryGetWebMessageAsString(); } catch (ArgumentException) { }
             if (text == FadeReadyMessage) FinishFade();
+            else if (text is not null && text.StartsWith("driftwall:perf ", StringComparison.Ordinal))
+                Log.Info($"Layered wallpaper on {DeviceName}: {text[15..Math.Min(text.Length, 400)]}");
         };
+        core.ProcessFailed += OnProcessFailed;
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript);
         _ready = true;
+    }
+
+    /// <summary>
+    /// A hung or crashed page would leave a frozen or black wallpaper (and on slow PCs could drag
+    /// the whole app down), so log it and recover: reload the page, at most 3 times a minute.
+    /// </summary>
+    void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        Log.Info($"Wallpaper on {DeviceName}: {e.ProcessFailedKind} ({e.Reason}, exit code {e.ExitCode}), showing {ItemId}");
+        if (IsDisposed) return;
+        switch (e.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                _ready = false;
+                BeginInvoke(() => BrowserExited?.Invoke());
+                break;
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+            case CoreWebView2ProcessFailedKind.FrameRenderProcessExited:
+                var now = DateTime.UtcNow;
+                while (_recoveries.Count > 0 && now - _recoveries.Peek() > TimeSpan.FromMinutes(1)) _recoveries.Dequeue();
+                if (_recoveries.Count >= 3)
+                {
+                    Log.Info("Wallpaper keeps failing; leaving it stopped until it changes.");
+                    break;
+                }
+                _recoveries.Enqueue(now);
+                try { _web.CoreWebView2.Reload(); } catch (Exception ex) { Log.Error("Reload wallpaper", ex); }
+                break;
+        }
     }
 
     /// <summary>
@@ -316,8 +354,10 @@ internal sealed class WallpaperWindow : Form
     {
         try
         {
-            using var ms = new MemoryStream();
-            await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, ms);
+            // Not disposed on timeout: a late capture may still write into it.
+            var ms = new MemoryStream();
+            if (!await Within(_web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, ms), 3000, "Capture frame"))
+                return;
             ms.Position = 0;
             using var captured = Image.FromStream(ms);
             var frame = new Bitmap(captured);
@@ -335,11 +375,11 @@ internal sealed class WallpaperWindow : Form
     {
         var core = _web.CoreWebView2;
         if (!_waitingForFade) await FreezeFrameAsync(); // mid-transition the old frame is already showing
-        await core.ExecuteScriptAsync("window.__driftwall && __driftwall.pause()");
+        await Within(core.ExecuteScriptAsync("window.__driftwall && __driftwall.pause()"), 2000, "Pause script");
         _web.Visible = false;
         try
         {
-            await core.TrySuspendAsync();
+            await Within(core.TrySuspendAsync(), 3000, "Suspend");
         }
         catch (Exception ex)
         {
@@ -355,9 +395,25 @@ internal sealed class WallpaperWindow : Form
         _isPaused = false;
         if (_waitingForFade) return; // the transition reveals the page when it's ready
         _web.Visible = true;
-        await core.ExecuteScriptAsync(
-            "window.__driftwall && __driftwall.resume(); window.__driftwallFade && window.__driftwallFade()");
+        await Within(core.ExecuteScriptAsync(
+            "window.__driftwall && __driftwall.resume(); window.__driftwallFade && window.__driftwallFade()"), 2000, "Resume script");
         ClearFrozenFrame();
+    }
+
+    /// <summary>
+    /// Waits for a WebView call, but not forever: a hung page never answers, and these run while
+    /// holding the wallpaper's lock, which would stall every later change (and the schedule).
+    /// </summary>
+    static async Task<bool> Within(Task task, int ms, string what)
+    {
+        if (await Task.WhenAny(task, Task.Delay(ms)) != task)
+        {
+            Log.Info($"{what} timed out after {ms} ms (the wallpaper page isn't responding)");
+            _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); // observe a late failure
+            return false;
+        }
+        await task;
+        return true;
     }
 
     void ClearFrozenFrame()

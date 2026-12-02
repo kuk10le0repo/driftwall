@@ -186,6 +186,8 @@ class WallpaperWindow(Gtk.Window):
     def _on_message(self, message):
         if message == "driftwall:fade-ready":
             self._finish_fade()
+        elif isinstance(message, str) and message.startswith("driftwall:perf "):
+            store.log("INFO", f"Layered wallpaper on {self.display['id']}: {message[15:400]}")
 
     def _fade_timeout(self):
         self._fade_timer = 0

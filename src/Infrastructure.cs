@@ -15,6 +15,8 @@ internal static class AppPaths
     public static string LibraryIndex => Path.Combine(Root, "library.json");
     public static string Settings => Path.Combine(Root, "settings.json");
     public static string WebViewData => Path.Combine(Root, "WebView2");
+    /// <summary>The library window's own browser profile, so a struggling wallpaper can't freeze the UI.</summary>
+    public static string WebViewUiData => Path.Combine(Root, "WebView2-UI");
     public static string LogFile => Path.Combine(Root, "driftwall.log");
     public static string Cache => Path.Combine(Root, "cache");
     public static string Web => Path.Combine(AppContext.BaseDirectory, "web");

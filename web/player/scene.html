@@ -53,6 +53,7 @@
       m.setAttribute('scrolling', 'no');
       m.setAttribute('tabindex', '-1');
       m.src = fileUrl(layer.file);
+      m.addEventListener('load', () => { if (lite) tellLite(m); });
     } else {
       m = document.createElement('img');
       m.decoding = 'async';
@@ -82,6 +83,7 @@
         nodes.set(layer.id, n);
       }
       n.layer = layer;
+      settled = 0;
       // Order by z-index rather than moving nodes, so iframes and videos never reload.
       n.wrap.style.zIndex = String(i + 1);
       n.wrap.style.display = layer.visible === false ? 'none' : '';
@@ -93,17 +95,72 @@
     empty.hidden = !(preview && scene.layers.length === 0);
   }
 
+  // Frame pacing. Full-screen layers are composited every frame, which a weak or busy GPU (or
+  // software rendering) can't keep up with, so: at most 30 fps, nothing at all while the scene is
+  // still, and 15 fps ("lite") when the machine turns out to be slow.
+  let lite = false, last = 0, settled = 0;
+  const perf = { frames: 0, slow: 0, sum: 0, started: 0, reported: false };
+
+  function renderer() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl');
+      if (!gl) return 'no WebGL';
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    } catch { return 'unknown'; }
+  }
+  const gpu = renderer();
+  if (params.has('lite') || /swiftshader|basic render|llvmpipe|software|no webgl/i.test(gpu)) lite = true;
+
+  // HTML layers may listen for this and slow their own animation (the samples do).
+  function tellLite(frame) { try { frame.contentWindow.postMessage({ type: 'driftwall:lite' }, '*'); } catch {} }
+  function goLite() {
+    if (lite) return;
+    lite = true;
+    for (const n of nodes.values()) if (n.media.tagName === 'IFRAME') tellLite(n.media);
+  }
+
+  function report() {
+    perf.reported = true;
+    const avg = perf.frames ? perf.sum / perf.frames : 0;
+    const msg = `driftwall:perf layers=${nodes.size} size=${innerWidth}x${innerHeight}@${devicePixelRatio} ` +
+      `gpu="${gpu}" avgFrameMs=${avg.toFixed(1)} slowFrames=${perf.slow}/${perf.frames} lite=${lite}`;
+    try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage(msg); } catch {}
+  }
+
   function frame(t) {
     if (!running) return;
-    pos.x += (target.x - pos.x) * 0.06;
-    pos.y += (target.y - pos.y) * 0.06;
+    requestAnimationFrame(frame);
+    const minGap = lite ? 66 : 33;
+    if (t - last < minGap - 2) return;
+    const gap = last ? t - last : minGap;
+    last = t;
+
+    // Measure for the first 6 seconds; drop to lite mode if frames keep arriving late.
+    if (!preview && !perf.reported) {
+      if (!perf.started) perf.started = t;
+      perf.frames++; perf.sum += gap; if (gap > 120) perf.slow++;
+      if (t - perf.started > 6000) {
+        if (perf.frames > 10 && (perf.sum / perf.frames > 70 || perf.slow > perf.frames / 4)) goLite();
+        report();
+      }
+    }
+
+    pos.x += (target.x - pos.x) * 0.12;
+    pos.y += (target.y - pos.y) * 0.12;
+    let drifting = false;
+    if (!lite) for (const n of nodes.values()) if (n.layer && n.layer.visible !== false && n.layer.drift) drifting = true;
+    const still = !drifting && Math.abs(target.x - pos.x) < 0.0005 && Math.abs(target.y - pos.y) < 0.0005;
+    if (still && settled > 2) return; // nothing moved: leave the compositor alone
+    settled = still ? settled + 1 : 0;
+
     const strength = Math.max(0, Math.min(1, scene.parallax ?? 0.5));
     const W = innerWidth, H = innerHeight;
 
     for (const n of nodes.values()) {
       const L = n.layer;
       if (!L || L.visible === false) continue;
-      const depth = L.depth || 0, drift = L.drift || 0;
+      const depth = L.depth || 0, drift = lite ? 0 : (L.drift || 0);
       const reach = 0.04 * strength * depth; // furthest a layer travels, as a share of the screen
       let dx = -pos.x * reach * W;
       let dy = -pos.y * reach * H;
@@ -112,10 +169,11 @@
       const breathe = 1 + Math.sin(t * 0.00013 + n.seed) * drift * 0.01;
       // Scale up just enough that moving layers never show their edges.
       const overscan = 1 + 2 * reach + drift * 0.04;
-      n.wrap.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${(overscan * breathe).toFixed(4)})`;
-      n.inner.style.transform = `translate(${L.x || 0}%, ${L.y || 0}%) scale(${L.scale || 1})`;
+      const outer = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(overscan * breathe).toFixed(4)})`;
+      if (n.outer !== outer) { n.wrap.style.transform = outer; n.outer = outer; }
+      const inner = `translate(${L.x || 0}%, ${L.y || 0}%) scale(${L.scale || 1})`;
+      if (n.inner2 !== inner) { n.inner.style.transform = inner; n.inner2 = inner; }
     }
-    requestAnimationFrame(frame);
   }
 
   const videos = () => [...nodes.values()].map((n) => n.media).filter((m) => m.tagName === 'VIDEO');
@@ -124,7 +182,7 @@
     pause() { running = false; videos().forEach((v) => v.pause()); },
     resume() {
       videos().forEach((v) => v.play().catch(() => {}));
-      if (!running) { running = true; requestAnimationFrame(frame); }
+      if (!running) { running = true; last = 0; settled = 0; requestAnimationFrame(frame); }
     },
     setVolume(v) { volume = Math.max(0, Math.min(1, v / 100)); videos().forEach((m) => { m.volume = volume; }); },
     setFit() {},

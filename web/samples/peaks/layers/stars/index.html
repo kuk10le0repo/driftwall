@@ -26,7 +26,13 @@
   }
   addEventListener('resize', resize);
   resize();
+  let last = 0, gap = 64;
+  // Driftwall asks layers to slow down on PCs that struggle to keep up.
+  addEventListener('message', (e) => { if (e.data && e.data.type === 'driftwall:lite') gap = 200; });
   function frame(t) {
+    requestAnimationFrame(frame);
+    if (t - last < gap) return; // twinkling is slow; ~15 fps keeps the GPU idle
+    last = t;
     ctx.clearRect(0, 0, w, h);
     for (const s of stars) {
       const fade = 1 - s.y / (h * 0.7);
@@ -34,7 +40,6 @@
       ctx.fillStyle = '#fff6e8';
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
     }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 </script>

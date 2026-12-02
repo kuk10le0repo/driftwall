@@ -26,7 +26,8 @@ internal sealed class AppController : ApplicationContext
     readonly EventWaitHandle _showEvent;
     readonly RegisteredWaitHandle _showWait;
 
-    CoreWebView2Environment? _env;
+    CoreWebView2Environment? _env;   // wallpapers
+    CoreWebView2Environment? _uiEnv; // library window: its own browser and GPU process
     LibraryWindow? _libraryWindow;
 
     bool _userPaused;
@@ -96,6 +97,8 @@ internal sealed class AppController : ApplicationContext
             var options = new CoreWebView2EnvironmentOptions(
                 "--autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling");
             _env = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebViewData, options);
+            _uiEnv = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebViewUiData,
+                new CoreWebView2EnvironmentOptions("--disable-features=HardwareMediaKeyHandling"));
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -166,6 +169,7 @@ internal sealed class AppController : ApplicationContext
                     if (window is null)
                     {
                         window = new WallpaperWindow(screen, _env);
+                        window.BrowserExited += () => ScheduleRebuild(full: true);
                         _windows[screen.DeviceName] = window;
                         window.Show();
                         window.AttachToDesktop();
@@ -346,10 +350,10 @@ internal sealed class AppController : ApplicationContext
 
     public void ShowLibrary()
     {
-        if (_env is null || _exiting) return;
+        if (_uiEnv is null || _exiting) return;
         if (_libraryWindow is null || _libraryWindow.IsDisposed)
         {
-            _libraryWindow = new LibraryWindow(this, _env, _icon);
+            _libraryWindow = new LibraryWindow(this, _uiEnv, _icon);
             _libraryWindow.FormClosed += (_, _) =>
             {
                 var w = _libraryWindow;

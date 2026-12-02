@@ -9,7 +9,7 @@
     <ApplicationIcon>assets\driftwall.ico</ApplicationIcon>
     <AssemblyName>Driftwall</AssemblyName>
     <RootNamespace>Driftwall</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>Driftwall</Product>
     <Description>Animated desktop wallpapers for Windows</Description>
   </PropertyGroup>
